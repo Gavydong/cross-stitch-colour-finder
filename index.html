@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>十字绣找色器</title>
+<meta name="claude:search" content="十字绣图纸找色工具。打开绣图软件导出的图纸 PDF，网页在本机读出每一格的符号和线色，不上传文件也不使用 AI。打开网页先是上传界面，选好 PDF 后点选一种颜色或图上任意一格，这种颜色的所有格子会用醒目色高亮，其余格子变淡。可缩放拖动，放大后显示图纸符号、每 10 格的刻度和图纸分页，并和图纸自带的线量表核对格子数。界面可切换中文、English、Français。也可称为十字绣图纸查看器、绣图颜色定位器、cross-stitch pattern colour finder、repère-couleurs point de croix。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Ma+Shan+Zheng&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+/* 版式：绣布（画布）占满主区，线卡式色板在右侧（手机在下方）；全页只有一处强调色，就是高亮格子的洋红 */
+:root{--cloth:#e8ebee;--weave:rgba(20,35,59,.10);--panel:#ffffff;--ink:#14233b;--ink2:#5b687a;--line:#ccd3db;--brass:#9a6a1c;--fade:#f3f5f7;--bad:#b3261e;
+--num:"Barlow Semi Condensed","DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+--ui:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+--brush:"Ma Shan Zheng","STKaiti","KaiTi","Kaiti SC",serif;
+--latin:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--cloth:#0d1726;--weave:rgba(232,227,213,.07);--panel:#152236;--ink:#e8e3d5;--ink2:#93a2b7;--line:#2b3c56;--brass:#dba94a;--fade:#111d30;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--cloth:#0d1726;--weave:rgba(232,227,213,.07);--panel:#152236;--ink:#e8e3d5;--ink2:#93a2b7;--line:#2b3c56;--brass:#dba94a;--fade:#111d30;--bad:#ff8a80;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--cloth);color:var(--ink);font:14px/1.45 var(--ui);overflow:hidden;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.app{--marker:#f0148c;height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+@media (min-width:900px){.app{grid-template-columns:minmax(0,1fr) 376px;grid-template-rows:auto minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+<style>
+.top{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);position:relative;z-index:5}
+.top .name{flex:1;min-width:0;display:flex;align-items:baseline;gap:12px}
+.top h1{margin:0;font:400 25px/1.15 var(--brush);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.top .meta{font:500 13px/1.2 var(--num);color:var(--ink2);white-space:nowrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;padding:6px 12px;min-height:34px;color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.iconbtn{flex:none;min-width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:0 8px}
+.iconbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.iconbtn[aria-expanded="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.openbtn{padding:0 12px;font-weight:500}
+.opts{position:absolute;right:12px;top:calc(100% + 6px);width:min(320px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;box-shadow:0 10px 30px rgba(10,20,40,.22);display:grid;gap:14px}
+.opts[hidden]{display:none}
+.opts fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}
+.opts legend{padding:0;margin-bottom:6px;color:var(--ink2);font-size:12.5px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:28px}
+.seg.langs{align-self:start;justify-self:start;background:var(--panel)}
+.seg.langs button{padding:5px 11px;min-height:32px;font-size:13.5px}
+.dots{display:flex;gap:8px;margin-left:26px}
+.dots button{width:26px;height:26px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line);padding:0}
+.dots button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
+.opts input[type=range]{flex:1;accent-color:var(--ink)}
+.opts output{font:500 13px var(--num);min-width:34px;text-align:right}
+@media (max-width:640px){.top{padding:6px 12px;gap:8px}.top h1{font-size:22px}.top .meta{display:none}.openbtn span{display:none}.openbtn{padding:0 8px}}
+</style>
+<header class="top">
+  <div class="name"><h1 id="pname">十字绣找色器</h1><div class="meta" id="pmeta"></div></div>
+  <button type="button" class="iconbtn openbtn" id="openBtn" title="打开图纸 PDF" data-i18n-attr="title:openTitle;aria-label:open">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9.5A1.5 1.5 0 0 0 19.5 8H12L10 5.5H4.5A1.5 1.5 0 0 0 3 7z"/></svg><span data-i18n="open">打开图纸</span>
+  </button>
+  <div class="seg" role="group" aria-label="显示方式" data-i18n-attr="aria-label:viewMode">
+    <button type="button" id="modeColor" aria-pressed="true" data-i18n="blocks">色块</button>
+    <button type="button" id="modeChart" aria-pressed="false" data-i18n="symbols">符号</button>
+  </div>
+  <button type="button" class="iconbtn" id="optBtn" aria-expanded="false" aria-controls="opts" aria-label="显示设置" title="显示设置" data-i18n-attr="aria-label:settings;title:settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+  </button>
+  <div class="opts" id="opts" hidden>
+    <fieldset>
+      <legend data-i18n="hlLegend">选中的格子用什么颜色显示</legend>
+      <label><input type="radio" name="hl" id="hlMarker" value="marker" checked> <span data-i18n="hlMarker">醒目色</span></label>
+      <div class="dots" id="dots" role="group" aria-label="醒目色" data-i18n-attr="aria-label:hlMarker">
+        <button type="button" data-c="#f0148c" style="background:#f0148c" aria-label="洋红" data-i18n-attr="aria-label:cMagenta" aria-pressed="true"></button>
+        <button type="button" data-c="#ff4b12" style="background:#ff4b12" aria-label="橙红" data-i18n-attr="aria-label:cOrange" aria-pressed="false"></button>
+        <button type="button" data-c="#12b24a" style="background:#12b24a" aria-label="翠绿" data-i18n-attr="aria-label:cGreen" aria-pressed="false"></button>
+        <button type="button" data-c="#ffd60a" style="background:#ffd60a" aria-label="明黄" data-i18n-attr="aria-label:cYellow" aria-pressed="false"></button>
+      </div>
+      <label><input type="radio" name="hl" id="hlOwn" value="own"> <span data-i18n="hlOwn">线的本色</span></label>
+    </fieldset>
+    <fieldset>
+      <legend data-i18n="fadeLegend">其余格子淡化多少</legend>
+      <label><input type="range" id="fade" min="30" max="95" step="5" value="80" aria-label="其余格子淡化程度" data-i18n-attr="aria-label:fadeAria"><output id="fadeOut" for="fade">80%</output></label>
+    </fieldset>
+    <fieldset>
+      <label><input type="checkbox" id="symOn" checked> <span data-i18n="symOn">色块上叠加符号（放大后可见）</span></label>
+      <label><input type="checkbox" id="pagesOn"> <span data-i18n="pagesOn">显示图纸分页线</span></label>
+    </fieldset>
+    <fieldset>
+      <legend data-i18n="lang">语言</legend>
+      <div class="seg langs" role="group" aria-label="语言" data-i18n-attr="aria-label:lang"><button type="button" data-lang="zh" lang="zh-CN" aria-pressed="true">中文</button><button type="button" data-lang="en" lang="en" aria-pressed="false">English</button><button type="button" data-lang="fr" lang="fr" aria-pressed="false">Français</button></div>
+    </fieldset>
+  </div>
+</header>
+
+<style>
+.stage{position:relative;min-height:180px;overflow:hidden;background:var(--cloth) radial-gradient(circle,var(--weave) .9px,transparent 1.3px) 0 0/7px 7px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.stage canvas.drag{cursor:grabbing}
+.readout{position:absolute;left:42px;bottom:12px;max-width:calc(100% - 124px);padding:4px 9px;border-radius:4px;background:var(--panel);border:1px solid var(--line);font:500 13px/1.3 var(--num);color:var(--ink);pointer-events:none;box-shadow:0 2px 8px rgba(10,20,40,.12)}
+.readout[hidden]{display:none}
+.toast{position:absolute;left:44px;right:12px;top:34px;display:flex;gap:10px;align-items:flex-start;padding:9px 10px 9px 12px;border-radius:6px;background:var(--ink);color:var(--panel);font-size:13.5px;line-height:1.45;box-shadow:0 6px 20px rgba(10,20,40,.28);max-width:560px}
+.toast[hidden]{display:none}
+.toast p{margin:0;flex:1}
+.toast button{flex:none;border:0;background:transparent;color:inherit;font-size:13px;padding:2px 6px;text-decoration:underline}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel);box-shadow:0 2px 10px rgba(10,20,40,.16)}
+.zoom button{border:0;background:transparent;width:40px;height:40px;display:grid;place-items:center;font:500 12px var(--ui)}
+.zoom button+button{border-top:1px solid var(--line)}
+.zoom svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+</style>
+<main class="stage" id="stage">
+  <canvas id="cv" tabindex="0" aria-label="十字绣图纸。拖动平移，滚轮或双指缩放，点一格选中它的颜色。" data-i18n-attr="aria-label:cvAria"></canvas>
+  <div class="readout" id="readout" hidden></div>
+  <div class="toast" id="toast" role="status" hidden><p id="toastText"></p><button type="button" id="toastX" data-i18n="gotIt">知道了</button></div>
+  <div class="zoom" role="group" aria-label="缩放" data-i18n-attr="aria-label:zoom">
+    <button type="button" id="zin" aria-label="放大" title="放大" data-i18n-attr="aria-label:zoomIn;title:zoomIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" id="zout" aria-label="缩小" title="缩小" data-i18n-attr="aria-label:zoomOut;title:zoomOut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button type="button" id="zfit" title="显示整幅图" data-i18n="fit" data-i18n-attr="title:fitTitle">全图</button>
+  </div>
+</main>
+
+<style>
+.side{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-top:1px solid var(--line)}
+@media (min-width:900px){.side{border-top:0;border-left:1px solid var(--line)}}
+.pick{display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line);min-height:58px}
+.card{flex:none;display:grid;grid-template-columns:30px 30px;height:36px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#fff}
+.card .sy{display:grid;place-items:center}
+.card svg{width:24px;height:24px;display:block}
+.pick .txt{flex:1;min-width:0}
+.pick .a{font:600 19px/1.15 var(--num);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick .b{font:500 13.5px/1.3 var(--num);color:var(--ink2);display:flex;flex-wrap:wrap;column-gap:1em}
+.pick .b>*{white-space:nowrap}
+.pick .c{font:500 12.5px/1.3 var(--num);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick .b b{color:var(--marker);font-weight:600}
+.pick .hint{color:var(--ink2);font-size:13.5px;line-height:1.4}
+.pick .nav{display:flex;gap:6px;flex:none}
+.tools{display:flex;gap:8px;padding:8px 16px;align-items:center}
+.tools input[type=search]{flex:1;min-width:0;height:34px;border:1px solid var(--line);border-radius:6px;background:transparent;padding:0 10px}
+.tools select{height:34px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:0 6px;max-width:42%}
+.tools .more{flex:none;height:34px;border:1px solid var(--line);border-radius:6px;background:transparent;padding:0 10px;white-space:nowrap}
+.pal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:60px;gap:6px;padding:2px 16px 12px;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pal.open{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));overflow-x:hidden;overflow-y:auto;max-height:300px}
+.pal .none{grid-column:1/-1;grid-row:1/-1;color:var(--ink2);padding:10px 0}
+@media (min-width:900px){.tools .more{display:none}.pal,.pal.open{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));overflow-x:hidden;overflow-y:auto;max-height:none;flex:1;min-height:0;align-content:start;padding-bottom:16px}}
+.chip{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:26px 19px;box-sizing:border-box;min-height:48px;padding:0;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel);min-width:0}
+.chip .sy{background:#fff;display:grid;place-items:center;border-left:1px solid var(--line)}
+.chip svg{width:19px;height:19px;display:block}
+.chip .no{grid-column:1/-1;font:500 13.5px/19px var(--num);text-align:center;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.chip.long .no{font-size:10.5px;letter-spacing:-.02em}
+.chip[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.chip[aria-pressed="true"] .no{background:var(--ink);color:var(--panel);border-top-color:var(--ink)}
+@media (hover:hover){.chip:hover{border-color:var(--ink2)}}
+</style>
+<aside class="side" aria-label="线色" data-i18n-attr="aria-label:threads">
+  <div class="pick" id="pick" aria-live="polite">
+    <div class="txt"><div class="hint">点一个颜色，或直接点图上的一格，这种颜色的所有格子会高亮。</div></div>
+  </div>
+  <div class="tools">
+    <input type="search" id="q" placeholder="搜线号或色名" aria-label="搜线号或色名" data-i18n-attr="placeholder:search;aria-label:search" autocomplete="off">
+    <select id="sort" aria-label="色板排序" data-i18n-attr="aria-label:sortAria">
+      <option value="chart" data-i18n="sortChart">按图例顺序</option>
+      <option value="count" data-i18n="sortCount">按格子数</option>
+    </select>
+    <button type="button" class="more" id="more" aria-expanded="false" aria-controls="pal">展开</button>
+  </div>
+  <div class="pal" id="pal" role="group" aria-label="线色" data-i18n-attr="aria-label:threads"></div>
+</aside>
+
+</div>
+
+<style>
+/* 初始界面：打开网页先到这里选图纸；看图时点“打开图纸”也回到这里 */
+.home{position:fixed;inset:0;z-index:20;overflow-y:auto;background:var(--cloth) radial-gradient(circle,var(--weave) .9px,transparent 1.3px) 0 0/7px 7px;color:var(--ink)}
+.home[hidden]{display:none}
+.home .col{box-sizing:border-box;width:min(560px,100%);margin:0 auto;padding:clamp(16px,5vh,56px) 20px 40px;display:grid;gap:16px}
+.langrow{display:flex;justify-content:flex-end;margin-bottom:clamp(4px,3vh,24px)}
+:root:not([lang^="zh"]) .home h1{font-family:var(--latin);font-size:clamp(29px,7.4vw,42px);letter-spacing:0;text-wrap:balance}
+.home h1{margin:0;font:400 clamp(38px,9vw,50px)/1.1 var(--brush);letter-spacing:.04em}
+.home .lead{margin:-6px 0 0;font-size:16px;line-height:1.6;text-wrap:balance}
+.demo{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.demo rect{fill:var(--panel);stroke:var(--line);stroke-width:1;transition:fill .35s}
+.demo path{fill:none;stroke:var(--ink2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.5;transition:stroke .35s,opacity .35s}
+.demo[data-k="0"] .k0 rect,.demo[data-k="1"] .k1 rect,.demo[data-k="2"] .k2 rect,.demo[data-k="3"] .k3 rect{fill:#f0148c}
+.demo[data-k="0"] .k0 path,.demo[data-k="1"] .k1 path,.demo[data-k="2"] .k2 path,.demo[data-k="3"] .k3 path{stroke:#fff;opacity:1}
+.drop{position:relative;display:grid;place-items:center;min-height:58px;border-radius:8px;background:var(--ink);color:var(--panel);cursor:pointer;font-size:17px;font-weight:600;letter-spacing:.02em}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:2px solid var(--brass);outline-offset:3px}
+.drop[aria-disabled="true"]{opacity:.45;pointer-events:none}
+@media (hover:hover){.drop:hover{filter:brightness(1.18)}}
+.home .hint{margin:-8px 0 0;color:var(--ink2);font-size:13px;display:none}
+@media (hover:hover) and (min-width:900px){.home .hint{display:block}}
+.home.over .drop{outline:3px dashed var(--brass);outline-offset:4px}
+.home .note{margin:0;color:var(--ink2);font-size:13.5px;line-height:1.65}
+.prog{display:grid;gap:6px}
+.prog[hidden],.perr[hidden],.home .mine[hidden],.home .back[hidden]{display:none}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .15s linear}
+.prog p{margin:0;font:500 14px var(--num);color:var(--ink2)}
+.perr{border:1px solid var(--bad);border-radius:8px;padding:12px 14px;display:grid;gap:6px;background:var(--panel)}
+.perr strong{color:var(--bad)}
+.perr p{margin:0;line-height:1.55}
+.perr details{color:var(--ink2);font-size:12.5px}
+.perr pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-all;max-height:140px;overflow:auto;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.home .mine{display:grid;gap:8px;margin-top:10px}
+.home h2{margin:0;font:500 13.5px/1.3 var(--ui);color:var(--ink2)}
+.plist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.plist li{display:flex;gap:6px;align-items:stretch}
+.plist .it{flex:1;min-width:0;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:10px 12px;display:grid;gap:2px}
+.plist .it[aria-current="true"]{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
+.plist .it b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist .it span{font:500 13px var(--num);color:var(--ink2)}
+.plist .del{flex:none;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:0 10px;color:var(--ink2);font-size:13px;min-width:56px}
+.plist .del.sure{border-color:var(--bad);color:var(--bad)}
+.home .back{justify-self:start;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 12px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<section class="home" id="home" aria-labelledby="homeT">
+  <div class="col">
+    <div class="langrow"><div class="seg langs" role="group" aria-label="语言" data-i18n-attr="aria-label:lang"><button type="button" data-lang="zh" lang="zh-CN" aria-pressed="true">中文</button><button type="button" data-lang="en" lang="en" aria-pressed="false">English</button><button type="button" data-lang="fr" lang="fr" aria-pressed="false">Français</button></div></div>
+    <button type="button" class="back" id="backBtn" hidden></button>
+    <h1 id="homeT" data-i18n="app">十字绣找色器</h1>
+    <p class="lead" data-i18n="lead">打开一份图纸 PDF，点一种颜色，它在图上的每一格都会亮出来。</p>
+    <svg class="demo" id="demo" viewBox="0 0 281 101" aria-hidden="true"></svg>
+    <label class="drop" id="drop"><input type="file" id="file" accept="application/pdf,.pdf"><span data-i18n="choose">选择图纸 PDF</span></label>
+    <p class="hint" data-i18n="dragHint">也可以把 PDF 文件直接拖进这个页面。</p>
+    <div class="prog" id="prog" hidden><div class="bar"><i id="progBar"></i></div><p id="progText" role="status"></p></div>
+    <div class="perr" id="perr" role="alert" hidden><strong data-i18n="errTitle">没能读出这份图纸</strong><p id="perrMsg"></p><details><summary data-i18n="errDetails">技术细节（反馈问题时可以附上）</summary><pre id="perrInfo"></pre></details></div>
+    <p class="note" data-i18n="note">文件只在这台设备上读取，不会上传，也不使用 AI。支持绣图软件直接导出的 PDF（每一格是一个符号）；扫描件和照片读不了。</p>
+    <div class="mine" id="mine" hidden><h2 data-i18n="mine">这台设备上打开过的图纸</h2><ul class="plist" id="plist"></ul></div>
+  </div>
+</section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="gdefs"></defs></svg>
+
+<!-- pdf.js 3.11.174 (Apache-2.0), served from this repository; the PDF is parsed in a worker so the page stays responsive -->
+<script defer src="vendor/pdfjs/pdf.min.js"></script>
+<script>window.XS_PDFJS={worker:'vendor/pdfjs/pdf.worker.min.js',inline:false};</script>
+<script defer src="parser.js"></script>
+<script>
+(()=>{'use strict';
+const EMPTY=65535,RT=24,RL=34;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hex2rgb=h=>{h=h.replace('#','').trim();if(h.length===3)h=h.replace(/./g,'$&$&');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]};
+const lum=c=>(0.2126*c[0]+0.7152*c[1]+0.0722*c[2])/255;
+const ramp=(v,a,b)=>v<=a?0:v>=b?1:(v-a)/(b-a);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+/* ---------- 三种语言：中文 / English / Français ---------- */
+const LANGS=['zh','en','fr'],LOCALE={zh:'zh-CN',en:'en-CA',fr:'fr-CA'},S='\u2003';
+let L='zh';
+const fmt=n=>Number(n).toLocaleString(LOCALE[L]);
+const T={
+zh:{
+ app:'十字绣找色器',
+ lead:'打开一份图纸 PDF，点一种颜色，它在图上的每一格都会亮出来。',
+ choose:'选择图纸 PDF',dragHint:'也可以把 PDF 文件直接拖进这个页面。',
+ note:'文件只在这台设备上读取，不会上传，也不使用 AI。支持绣图软件直接导出的 PDF（每一格是一个符号）；扫描件和照片读不了。',
+ mine:'这台设备上打开过的图纸',del:'删除',delSure:'确认删除',
+ listMeta:p=>`${p.w} × ${p.h} 格　${p.n} ${p.sym?'种符号':'色'}　${p.date} 打开`,
+ back:'← 回到「{name}」',untitled:'未命名图纸',
+ prep:'正在准备……',reading:'正在读取第 {p} / {n} 页',building:'正在拼接各页并核对格子数……',
+ errTitle:'没能读出这份图纸',errDetails:'技术细节（反馈问题时可以附上）',
+ eReopen:'这份图纸没能打开，可能已被浏览器清理。请重新选择 PDF。',
+ eNotPdf:'这个文件不是 PDF。请选择绣图软件导出的图纸 PDF。',
+ eLib:'读 PDF 的组件没有加载成功。请检查网络后刷新页面再试。',
+ eUnexpected:'读取时出了意外的错误。这份 PDF 的格式可能和目前支持的不一样。',
+ E_BAD_PDF:'这个文件打不开，可能不是 PDF 或文件已损坏。',
+ E_SCANNED:'这份 PDF 是扫描件或图片，里面没有可读取的符号。目前只支持由绣图软件直接导出的 PDF。',
+ E_NO_CHART:'没有在这份 PDF 里找到带符号的图纸网格。',
+ E_TOO_MANY:'图纸里的符号种类太多（{n} 种），不像是正常的十字绣图纸。',
+ E_TILING:'读到了图纸页，但没能确定各页的拼接位置：页边的行列号读不出来，图纸上也没找到总尺寸。',
+ E_TILING_SIZE:'拼出来的图纸尺寸不合理（{w} × {h}）。',
+ done:p=>`已读出「${p.name}」：${p.w} × ${p.h} 格，${p.n} 种${p.sym?'符号':'颜色'}。`,
+ chkNone:'图纸里没有线量表，无法自动核对格子数。',
+ chkOk:'已和图纸里的线量表核对，{n} 种颜色的格子数全部一致。',
+ chkBad:'和图纸里的线量表核对：{n} 种颜色里有 {bad} 种格子数对不上，这份图纸的结果可能不准。',
+ notKept:'这台设备不允许网页保存数据，下次需要重新选择文件。',
+ W_tileSeq:'页边的行列号没读出来，各页是按页序依次拼接的。',
+ W_tileGuess:'页边的行列号没读出来，各页的位置是按页面大小推测的，请对照原图核对。',
+ W_legendMismatch:'读到了图例，但里面的符号和图纸上的对不上，所以只能按符号区分：颜色是自动配的，线号请对照原图纸。',
+ W_noLegend:'没读到图例（色块、符号和线号的对照表），所以只能按符号区分：颜色是自动配的，线号请对照原图纸。',
+ W_unknownSyms:p=>`有 ${p.n} 种符号（共 ${fmt(p.cells)} 格）在图例里找不到，已单独列为“未知”。`,
+ W_sizeDiff:'图纸上写的尺寸是 {tw} × {th}，实际拼出来是 {w} × {h}。',
+ W_multi:p=>`有 ${fmt(p.n)} 格里画了不止一个符号（可能是半针或 1/4 针），目前每格只取一个。`,
+ gotIt:'知道了',open:'打开图纸',openTitle:'打开图纸 PDF',viewMode:'显示方式',blocks:'色块',symbols:'符号',settings:'显示设置',
+ hlLegend:'选中的格子用什么颜色显示',hlMarker:'醒目色',hlOwn:'线的本色',cMagenta:'洋红',cOrange:'橙红',cGreen:'翠绿',cYellow:'明黄',
+ fadeLegend:'其余格子淡化多少',fadeAria:'其余格子淡化程度',symOn:'色块上叠加符号（放大后可见）',pagesOn:'显示图纸分页线',lang:'语言',
+ cvAria:'十字绣图纸。拖动平移，滚轮或双指缩放，点一格选中它的颜色。',zoom:'缩放',zoomIn:'放大',zoomOut:'缩小',fit:'全图',fitTitle:'显示整幅图',threads:'线色',
+ hintColour:'点一个颜色，或直接点图上的一格，这种颜色的所有格子会高亮。',
+ hintSymbol:'点一个符号，或直接点图上的一格，这种符号的所有格子会高亮。',
+ search:'搜线号或色名',sortAria:'色板排序',sortChart:'按图例顺序',sortCount:'按格子数',expand:'展开',collapse:'收起',
+ noMatch:'没有匹配的颜色，换个线号试试。',
+ cells:p=>`${p.n} 格`,share:'占全图 {p}%',blend:'合股绣',prev:'上一种颜色',next:'下一种颜色',clear:'取消高亮',
+ meta:p=>`${p.w} × ${p.h} 格　${p.n} ${p.sym?'种符号':'色'}`,
+ cell:'第 {r} 行　第 {c} 列',page:'图纸 Page {l}',blank:'空白',
+ symN:'符号 {n}',unkN:'未知 {n}',symS:'符号{n}',unkS:'未知{n}',notInLegend:'图例里没有这个符号'
+},
+en:{
+ app:'Cross-Stitch Colour Finder',
+ lead:'Open a pattern PDF and pick a colour. Every stitch of that colour lights up on the chart.',
+ choose:'Choose a pattern PDF',dragHint:'You can also drop a PDF file anywhere on this page.',
+ note:'The file is read on this device only. Nothing is uploaded and no AI is used. It works with PDFs exported directly from charting software, with one symbol in each square. Scans and photos can’t be read.',
+ mine:'Patterns opened on this device',del:'Delete',delSure:'Confirm',
+ listMeta:p=>`${p.w} × ${p.h} stitches${S}${p.n} ${p.sym?'symbols':'colours'}${S}opened ${p.date}`,
+ back:'← Back to “{name}”',untitled:'Untitled pattern',
+ prep:'Getting ready…',reading:'Reading page {p} of {n}',building:'Joining the pages and checking stitch counts…',
+ errTitle:'This pattern couldn’t be read',errDetails:'Technical details (include these when you report a problem)',
+ eReopen:'This pattern couldn’t be reopened. The browser may have cleared it. Choose the PDF again.',
+ eNotPdf:'This file isn’t a PDF. Choose a pattern PDF exported from charting software.',
+ eLib:'The PDF reader didn’t load. Check your connection, reload the page and try again.',
+ eUnexpected:'Something unexpected went wrong while reading. This PDF may be laid out differently from the ones supported so far.',
+ E_BAD_PDF:'This file can’t be opened. It may not be a PDF, or it may be damaged.',
+ E_SCANNED:'This PDF is a scan or an image, so it has no symbols to read. Only PDFs exported directly from charting software are supported for now.',
+ E_NO_CHART:'No chart grid with symbols was found in this PDF.',
+ E_TOO_MANY:'This PDF has too many different symbols ({n}) to be an ordinary cross-stitch pattern.',
+ E_TILING:'The chart pages were read, but their positions couldn’t be worked out: the row and column numbers in the margins are unreadable, and the pattern doesn’t state its overall size.',
+ E_TILING_SIZE:'The assembled pattern has an implausible size ({w} × {h}).',
+ done:p=>`“${p.name}” is ready: ${p.w} × ${p.h} stitches, ${p.n} ${p.sym?'symbols':'colours'}.`,
+ chkNone:'The pattern has no thread-usage table, so the stitch counts couldn’t be checked automatically.',
+ chkOk:'Checked against the pattern’s thread-usage table: the stitch counts match for all {n} colours.',
+ chkBad:'Checked against the pattern’s thread-usage table: the stitch counts don’t match for {bad} of {n} colours, so this result may be inaccurate.',
+ notKept:'This device doesn’t let the page store data, so you’ll need to choose the file again next time.',
+ W_tileSeq:'The row and column numbers in the margins couldn’t be read, so the pages were joined in page order.',
+ W_tileGuess:'The row and column numbers in the margins couldn’t be read, so the page positions were guessed from the page sizes. Check them against the original.',
+ W_legendMismatch:'A colour key was found, but its symbols don’t match the ones on the chart. Stitches are told apart by symbol only: the colours shown are arbitrary, so look up thread numbers in the original pattern.',
+ W_noLegend:'No colour key (swatch, symbol and thread number) could be read. Stitches are told apart by symbol only: the colours shown are arbitrary, so look up thread numbers in the original pattern.',
+ W_unknownSyms:p=>p.n===1?`1 symbol (${fmt(p.cells)} stitches) isn’t in the colour key and is listed separately as “Unknown”.`:`${p.n} symbols (${fmt(p.cells)} stitches) aren’t in the colour key and are listed separately as “Unknown”.`,
+ W_sizeDiff:'The pattern says it is {tw} × {th}, but the assembled chart is {w} × {h}.',
+ W_multi:p=>`${fmt(p.n)} ${p.n===1?'square has':'squares have'} more than one symbol (possibly half or quarter stitches). Only one symbol per square is kept for now.`,
+ gotIt:'Got it',open:'Open pattern',openTitle:'Open a pattern PDF',viewMode:'View',blocks:'Colours',symbols:'Symbols',settings:'Display settings',
+ hlLegend:'Show the selected stitches in',hlMarker:'A highlight colour',hlOwn:'The thread’s own colour',cMagenta:'Magenta',cOrange:'Orange-red',cGreen:'Green',cYellow:'Yellow',
+ fadeLegend:'How much to fade the other stitches',fadeAria:'Fade of the other stitches',symOn:'Show symbols on the colours (visible when zoomed in)',pagesOn:'Show the PDF page boundaries',lang:'Language',
+ cvAria:'Cross-stitch chart. Drag to pan, scroll or pinch to zoom, tap a square to select its colour.',zoom:'Zoom',zoomIn:'Zoom in',zoomOut:'Zoom out',fit:'Fit',fitTitle:'Show the whole pattern',threads:'Thread colours',
+ hintColour:'Pick a colour, or tap any square on the chart, to highlight every stitch of that colour.',
+ hintSymbol:'Pick a symbol, or tap any square on the chart, to highlight every stitch with that symbol.',
+ search:'Number or name',sortAria:'Sort colours',sortChart:'Key order',sortCount:'Most stitches',expand:'More',collapse:'Less',
+ noMatch:'No colour matches. Try another thread number.',
+ cells:p=>`${p.n} ${p.one?'stitch':'stitches'}`,share:'{p}% of the pattern',blend:'Blended',prev:'Previous colour',next:'Next colour',clear:'Clear highlight',
+ meta:p=>`${p.w} × ${p.h} stitches${S}${p.n} ${p.sym?'symbols':'colours'}`,
+ cell:'Row {r}'+S+'Column {c}',page:'Page {l}',blank:'Empty',
+ symN:'Symbol {n}',unkN:'Unknown {n}',symS:'Sym {n}',unkS:'Unk {n}',notInLegend:'Not in the colour key'
+},
+fr:{
+ app:'Repère-couleurs point de croix',
+ lead:'Ouvrez une grille en PDF et choisissez une couleur : tous ses points s’illuminent sur la grille.',
+ choose:'Choisir une grille PDF',dragHint:'Vous pouvez aussi déposer un fichier PDF n’importe où sur cette page.',
+ note:'Le fichier est lu sur cet appareil seulement : rien n’est envoyé et aucune IA n’est utilisée. Fonctionne avec les PDF exportés directement d’un logiciel de grilles, avec un symbole par case. Les numérisations et les photos ne peuvent pas être lues.',
+ mine:'Grilles déjà ouvertes sur cet appareil',del:'Supprimer',delSure:'Confirmer',
+ listMeta:p=>`${p.w} × ${p.h} points${S}${p.n} ${p.sym?'symboles':'couleurs'}${S}ouverte le ${p.date}`,
+ back:'← Retour à « {name} »',untitled:'Grille sans titre',
+ prep:'Préparation…',reading:'Lecture de la page {p} sur {n}',building:'Assemblage des pages et vérification du nombre de points…',
+ errTitle:'Cette grille n’a pas pu être lue',errDetails:'Détails techniques (à joindre si vous signalez un problème)',
+ eReopen:'Cette grille n’a pas pu être rouverte. Le navigateur l’a peut-être effacée. Choisissez de nouveau le PDF.',
+ eNotPdf:'Ce fichier n’est pas un PDF. Choisissez une grille PDF exportée d’un logiciel de grilles.',
+ eLib:'Le lecteur de PDF ne s’est pas chargé. Vérifiez votre connexion, rechargez la page et réessayez.',
+ eUnexpected:'Une erreur inattendue s’est produite pendant la lecture. Ce PDF est peut-être présenté autrement que ceux pris en charge pour l’instant.',
+ E_BAD_PDF:'Ce fichier ne s’ouvre pas. Ce n’est peut-être pas un PDF, ou il est endommagé.',
+ E_SCANNED:'Ce PDF est une numérisation ou une image : il ne contient aucun symbole lisible. Seuls les PDF exportés directement d’un logiciel de grilles sont pris en charge pour l’instant.',
+ E_NO_CHART:'Aucune grille avec des symboles n’a été trouvée dans ce PDF.',
+ E_TOO_MANY:'Ce PDF contient trop de symboles différents ({n}) pour être une grille de point de croix ordinaire.',
+ E_TILING:'Les pages de la grille ont été lues, mais leur position n’a pas pu être déterminée : les numéros de rangées et de colonnes en marge sont illisibles, et la taille totale n’est pas indiquée.',
+ E_TILING_SIZE:'La grille assemblée a une taille invraisemblable ({w} × {h}).',
+ done:p=>`« ${p.name} » est prête : ${p.w} × ${p.h} points, ${p.n} ${p.sym?'symboles':'couleurs'}.`,
+ chkNone:'La grille ne contient pas de tableau des quantités de fil : le nombre de points n’a pas pu être vérifié automatiquement.',
+ chkOk:'Vérifié avec le tableau des quantités de fil de la grille : le nombre de points concorde pour les {n} couleurs.',
+ chkBad:'Vérifié avec le tableau des quantités de fil de la grille : le nombre de points ne concorde pas pour {bad} couleurs sur {n}. Ce résultat est peut-être inexact.',
+ notKept:'Cet appareil n’autorise pas la page à enregistrer des données : il faudra choisir de nouveau le fichier la prochaine fois.',
+ W_tileSeq:'Les numéros de rangées et de colonnes en marge n’ont pas pu être lus : les pages ont été assemblées dans l’ordre du PDF.',
+ W_tileGuess:'Les numéros de rangées et de colonnes en marge n’ont pas pu être lus : la position des pages a été déduite de leur taille. Vérifiez-la avec l’original.',
+ W_legendMismatch:'Une légende a été trouvée, mais ses symboles ne correspondent pas à ceux de la grille. Les points sont distingués par leur symbole seulement : les couleurs affichées sont arbitraires, et les numéros de fil sont à vérifier dans la grille d’origine.',
+ W_noLegend:'Aucune légende (couleur, symbole et numéro de fil) n’a pu être lue. Les points sont distingués par leur symbole seulement : les couleurs affichées sont arbitraires, et les numéros de fil sont à vérifier dans la grille d’origine.',
+ W_unknownSyms:p=>p.n===1?`1 symbole (${fmt(p.cells)} points) est absent de la légende et figure à part sous « Inconnu ».`:`${p.n} symboles (${fmt(p.cells)} points) sont absents de la légende et figurent à part sous « Inconnu ».`,
+ W_sizeDiff:'La grille indique {tw} × {th}, mais l’assemblage donne {w} × {h}.',
+ W_multi:p=>`${fmt(p.n)} ${p.n===1?'case contient':'cases contiennent'} plus d’un symbole (demi-points ou quarts de point, peut-être). Un seul symbole par case est conservé pour l’instant.`,
+ gotIt:'Compris',open:'Ouvrir une grille',openTitle:'Ouvrir une grille PDF',viewMode:'Affichage',blocks:'Couleurs',symbols:'Symboles',settings:'Réglages d’affichage',
+ hlLegend:'Afficher les points sélectionnés en',hlMarker:'Couleur vive',hlOwn:'Couleur réelle du fil',cMagenta:'Magenta',cOrange:'Rouge orangé',cGreen:'Vert',cYellow:'Jaune',
+ fadeLegend:'Atténuation des autres points',fadeAria:'Atténuation des autres points',symOn:'Afficher les symboles sur les couleurs (visibles en zoomant)',pagesOn:'Afficher les limites des pages du PDF',lang:'Langue',
+ cvAria:'Grille de point de croix. Faites glisser pour vous déplacer, utilisez la molette ou pincez pour zoomer, touchez une case pour sélectionner sa couleur.',zoom:'Zoom',zoomIn:'Zoom avant',zoomOut:'Zoom arrière',fit:'Tout',fitTitle:'Afficher toute la grille',threads:'Couleurs de fil',
+ hintColour:'Choisissez une couleur, ou touchez une case de la grille, pour mettre en évidence tous les points de cette couleur.',
+ hintSymbol:'Choisissez un symbole, ou touchez une case de la grille, pour mettre en évidence tous les points qui portent ce symbole.',
+ search:'Numéro ou nom',sortAria:'Trier les couleurs',sortChart:'Ordre de la légende',sortCount:'Plus de points',expand:'Plus',collapse:'Moins',
+ noMatch:'Aucune couleur ne correspond. Essayez un autre numéro de fil.',
+ cells:p=>`${p.n} ${p.one?'point':'points'}`,share:'{p} % de la grille',blend:'Fils mélangés',prev:'Couleur précédente',next:'Couleur suivante',clear:'Retirer la mise en évidence',
+ meta:p=>`${p.w} × ${p.h} points${S}${p.n} ${p.sym?'symboles':'couleurs'}`,
+ cell:'Rangée {r}'+S+'Colonne {c}',page:'Page {l}',blank:'Vide',
+ symN:'Symbole {n}',unkN:'Inconnu {n}',symS:'Sym {n}',unkS:'Inc {n}',notInLegend:'Absent de la légende'
+}};
+const t=(k,p)=>{const v=T[L][k]!==undefined?T[L][k]:T.zh[k];return typeof v==='function'?v(p||{}):String(v).replace(/\{(\w+)\}/g,(m,x)=>p&&p[x]!==undefined?p[x]:m)};
+const pct=v=>{const s=v<0.1?v.toFixed(2):v.toFixed(1);return L==='fr'?s.replace('.',','):s};
+function applyStatic(){
+  document.documentElement.lang=LOCALE[L];
+  document.querySelectorAll('[data-i18n]').forEach(e=>{e.textContent=t(e.dataset.i18n)});
+  document.querySelectorAll('[data-i18n-attr]').forEach(e=>e.dataset.i18nAttr.split(';').forEach(kv=>{const[a,k]=kv.split(':');e.setAttribute(a,t(k))}));
+  document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===L));
+}
+
+const KEY='xs-finder-v1',VER='0.4',PDFJS=window.XS_PDFJS||{worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',inline:true};
+const state={mode:'color',hl:'marker',marker:'#f0148c',fade:80,symbols:true,pages:false,sel:-1,sort:'chart',q:'',open:false,last:'',view:'home',lang:''};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}};
+
+const app=$('app'),stage=$('stage'),cv=$('cv'),ctx=cv.getContext('2d'),pal=$('pal'),pick=$('pick'),readout=$('readout'),home=$('home');
+let PAT=null,W=1,H=1,N=0,TOTAL=1,grid=null,LG=[],RGB=[],P2=[],HS=[],base=null,paper=null,L1,L2,VU;
+let cw=0,ch=0,dpr=1,fitS=1,atFit=true,mark=null,needs=false;
+const view={s:1,ox:0,oy:0};
+
+/* ---------- 本机图纸库（IndexedDB，只存在这台设备的浏览器里） ---------- */
+const DB={
+  open(){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('xs-finder',1)}catch(e){return rej(e)}
+    r.onupgradeneeded=()=>r.result.createObjectStore('patterns',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+  async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('patterns',mode),q=fn(t.objectStore('patterns'));
+    t.oncomplete=()=>{db.close();res(q&&q.result)};t.onerror=t.onabort=()=>{db.close();rej(t.error)}})},
+  put(r){return this.tx('readwrite',s=>s.put(r))},get(id){return this.tx('readonly',s=>s.get(id))},
+  all(){return this.tx('readonly',s=>s.getAll())},del(id){return this.tx('readwrite',s=>s.delete(id))}
+};
+
+/* ---------- 图纸数据 ---------- */
+function clean(p){
+  const w=p.w|0,h=p.h|0;if(!(w>0&&h>0&&p.grid&&p.grid.length===w*h&&Array.isArray(p.legend)&&p.legend.length))throw new Error('图纸数据不完整');
+  return{name:String(p.name||'').slice(0,80),w,h,brand:String(p.brand||'').slice(0,16),grid:p.grid instanceof Uint16Array?p.grid:Uint16Array.from(p.grid),
+    legend:p.legend.map(e=>{const u=e.unk===true?(+((/(\d+)$/.exec(e.code||'')||[])[1])||1):(e.unk|0);return{code:u?'':String(e.code||'?').slice(0,40),name:u?'':String(e.name||'').slice(0,80),rgb:/^[0-9a-f]{6}$/i.test(e.rgb)?e.rgb:'888888',
+      d:/^[MLQCZ0-9 .\-]*$/.test(e.d||'')?e.d||'':'',sc:/^#[0-9a-f]{6}$/i.test(e.sc)?e.sc:'#000000',count:e.count|0,unk:u,ch:String(e.ch||'').slice(0,2)}}),
+    noLegend:!!p.noLegend,
+    pages:(p.pages||[]).map(g=>({c0:g.c0|0,r0:g.r0|0,nc:g.nc|0,nr:g.nr|0,label:String(g.label||'').slice(0,8)})),
+    check:p.check||{found:false},warnings:(p.warnings||[]).slice(0,12).map(w=>typeof w==='string'?w.slice(0,300):w&&typeof w.id==='string'?{id:w.id.replace(/\W/g,''),n:w.n|0,cells:w.cells|0,tw:w.tw|0,th:w.th|0,w:w.w|0,h:w.h|0}:null).filter(Boolean)};
+}
+const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H);return{c,x,im,u:new Uint32Array(im.data.buffer)}};
+function usePattern(p,id){
+  PAT=clean(p);PAT.id=id;W=PAT.w;H=PAT.h;TOTAL=W*H;LG=PAT.legend;N=LG.length;grid=PAT.grid;
+  RGB=LG.map(e=>hex2rgb(e.rgb));P2=LG.map(e=>e.d?new Path2D(e.d):null);HS=LG.map(e=>!!(e.d||e.ch));
+  base=mk();paper=mk();L1=new Uint32Array(N);L2=new Uint32Array(N);VU=new Uint8Array(N);aSz=0;
+  $('gdefs').innerHTML=LG.map((e,i)=>e.d?`<symbol id="g${i}" viewBox="0 0 100 100"><path d="${e.d}"/></symbol>`:e.ch?`<symbol id="g${i}" viewBox="0 0 100 100"><text x="50" y="52" text-anchor="middle" dominant-baseline="central" font-size="80" font-family="system-ui,sans-serif">${esc(e.ch)}</text></symbol>`:'').join('');
+  state.sel=-1;state.q='';mark=null;readout.hidden=true;if(PAT.noLegend)state.mode='chart';
+  syncControls();renderHead();buildPalette();renderPick();atFit=true;resize();rebuild();
+}
+function renderHead(){
+  $('pname').textContent=PAT?PAT.name||t('untitled'):t('app');$('pmeta').textContent=PAT?t('meta',{w:W,h:H,n:N,sym:PAT.noLegend}):'';
+  document.title=(PAT&&PAT.name?PAT.name+S:'')+t('app');
+}
+const pid=p=>`${p.name}|${p.w}x${p.h}|${p.legend.length}`;
+const checkText=c=>!c||!c.found?t('chkNone'):c.ok===c.total?t('chkOk',{n:c.total}):t('chkBad',{n:c.total,bad:c.total-c.ok});
+const warnText=w=>typeof w==='string'?w:t('W_'+w.id,w);
+
+/* ---------- 色板 ---------- */
+const symSvg=i=>HS[i]?`<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#g${i}" fill="${LG[i].sc}"/></svg>`:'';
+const codeText=i=>LG[i].unk?t(PAT.noLegend?'symN':'unkN',{n:LG[i].unk}):(PAT.brand?PAT.brand+' ':'')+LG[i].code.replace(/\+/g,' + ');
+const chipText=i=>LG[i].unk?t(PAT.noLegend?'symS':'unkS',{n:LG[i].unk}):LG[i].code;
+const nameText=i=>LG[i].unk?(PAT.noLegend?'':t('notInLegend')):LG[i].name;
+const cellsText=n=>t('cells',{n:fmt(n),one:n===1});
+let order=[];
+function buildPalette(){
+  const q=state.q.trim().toLowerCase();
+  order=LG.map((e,i)=>i).filter(i=>!q||codeText(i).toLowerCase().includes(q)||nameText(i).toLowerCase().includes(q));
+  if(state.sort==='count')order.sort((a,b)=>LG[b].count-LG[a].count);
+  pal.innerHTML=order.length?order.map(i=>{const e=LG[i],lb=chipText(i),nm=nameText(i);
+    return `<button type="button" class="chip${lb.length>(/[^\x00-\x7f]/.test(lb)?3:5)?' long':''}" data-i="${i}" aria-pressed="${i===state.sel}" title="${esc(codeText(i))}${nm?S+esc(nm):''}${S}${cellsText(e.count)}" aria-label="${esc(codeText(i))}, ${nm?esc(nm)+', ':''}${cellsText(e.count)}"><span class="sw" style="background:#${e.rgb}"></span><span class="sy">${symSvg(i)}</span><span class="no">${esc(lb)}</span></button>`}).join('')
+    :`<div class="none">${esc(t('noMatch'))}</div>`;
+}
+function renderPick(){
+  const i=state.sel;
+  if(i<0||!PAT){pick.innerHTML=`<div class="txt"><div class="hint">${esc(t(PAT&&PAT.noLegend?'hintSymbol':'hintColour'))}</div></div>`;return}
+  const e=LG[i],bl=e.code.includes('+'),nm=nameText(i),ib=(a,k,d)=>`<button type="button" class="iconbtn" data-act="${a}" aria-label="${esc(t(k))}" title="${esc(t(k))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  pick.innerHTML=`<div class="card"><span style="background:#${e.rgb}"></span><span class="sy">${symSvg(i)}</span></div>
+  <div class="txt"><div class="a">${esc(codeText(i))}</div><div class="b"><b>${cellsText(e.count)}</b><span>${esc(t('share',{p:pct(e.count/TOTAL*100)}))}</span></div><div class="c">${bl?esc(t('blend'))+S:''}${esc(nm)}</div></div>
+  <div class="nav">${ib('prev','prev','M15 5l-7 7 7 7')}${ib('next','next','M9 5l7 7-7 7')}${ib('clear','clear','M6 6l12 12M18 6L6 18')}</div>`;
+}
+function select(i,scroll){
+  state.sel=i;
+  pal.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===i));
+  if(scroll&&i>=0){const b=pal.querySelector(`.chip[data-i="${i}"]`);if(b)b.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})}
+  renderPick();rebuild();
+}
+function step(d){
+  if(!order.length)return;
+  const k=order.indexOf(state.sel);
+  select(order[k<0?(d>0?0:order.length-1):(k+d+order.length)%order.length],true);
+}
+pal.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const i=+b.dataset.i;select(i===state.sel?-1:i,false)});
+pick.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(a==='clear'){mark=null;readout.hidden=true;select(-1)}else step(a==='next'?1:-1)});
+$('q').addEventListener('input',e=>{state.q=e.target.value;buildPalette()});
+$('sort').addEventListener('change',e=>{state.sort=e.target.value;buildPalette();save()});
+$('more').addEventListener('click',()=>{state.open=!state.open;syncControls();save();requestAnimationFrame(resize)});
+
+/* ---------- 设置 ---------- */
+function syncControls(){
+  $('modeColor').setAttribute('aria-pressed',state.mode==='color');$('modeChart').setAttribute('aria-pressed',state.mode==='chart');
+  $('hlMarker').checked=state.hl==='marker';$('hlOwn').checked=state.hl==='own';
+  $('dots').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===state.marker));
+  $('fade').value=state.fade;$('fadeOut').textContent=state.fade+'%';
+  $('symOn').checked=state.symbols;$('pagesOn').checked=state.pages;
+  $('q').value=state.q;$('sort').value=state.sort;
+  pal.classList.toggle('open',state.open);$('more').setAttribute('aria-expanded',state.open);$('more').textContent=t(state.open?'collapse':'expand');
+  app.style.setProperty('--marker',state.hl==='marker'?state.marker:'var(--ink)');
+}
+const setMode=m=>{state.mode=m;syncControls();rebuild();save()};
+$('modeColor').addEventListener('click',()=>setMode('color'));
+$('modeChart').addEventListener('click',()=>setMode('chart'));
+const opts=$('opts'),optBtn=$('optBtn');
+const toggleOpts=v=>{opts.hidden=!v;optBtn.setAttribute('aria-expanded',v)};
+optBtn.addEventListener('click',e=>{e.stopPropagation();toggleOpts(opts.hidden)});
+document.addEventListener('pointerdown',e=>{if(!opts.hidden&&!opts.contains(e.target)&&!optBtn.contains(e.target))toggleOpts(false)});
+opts.addEventListener('change',e=>{const t=e.target;
+  if(t.name==='hl')state.hl=t.value;else if(t.id==='symOn')state.symbols=t.checked;else if(t.id==='pagesOn')state.pages=t.checked;
+  syncControls();rebuild();save()});
+$('fade').addEventListener('input',e=>{state.fade=+e.target.value;$('fadeOut').textContent=state.fade+'%';rebuild();save()});
+$('dots').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.marker=b.dataset.c;state.hl='marker';syncControls();rebuild();save()});
+
+/* ---------- 底图：每格 1 像素，选色或设置变化时重算 ---------- */
+let selVar=1,aU=1,TK={};
+function readTokens(){const cs=getComputedStyle(document.documentElement),g=n=>cs.getPropertyValue(n).trim();
+  TK={ink:g('--ink'),ink2:g('--ink2'),panel:g('--panel'),line:g('--line'),brass:g('--brass'),fade:hex2rgb(g('--fade'))}}
+const pack=(r,g,b)=>(255<<24|b<<16|g<<8|r)>>>0;
+function rebuild(){
+  if(!grid)return;
+  const sel=state.sel,f=state.fade/100,chart=state.mode==='chart';
+  let F=null,ft=TK.fade,pp=[255,255,255];
+  if(sel>=0){
+    if(state.hl==='own'){F=RGB[sel];if(lum(F)>0.58){ft=[24,32,46];pp=[74,82,96]}else ft=[246,247,248]}
+    else F=hex2rgb(state.marker);
+  }
+  const ppDark=lum(pp)<0.5,ftDark=lum(ft)<0.5,PP=pack(pp[0],pp[1],pp[2]);
+  for(let i=0;i<N;i++){
+    let r=RGB[i][0],g=RGB[i][1],b=RGB[i][2];
+    if(sel>=0){
+      if(i===sel){L1[i]=L2[i]=pack(F[0],F[1],F[2]);continue}
+      r=Math.round(r+(ft[0]-r)*f);g=Math.round(g+(ft[1]-g)*f);b=Math.round(b+(ft[2]-b)*f);
+    }
+    L1[i]=pack(r,g,b);L2[i]=PP;
+    VU[i]=chart?(ppDark?1:2):(sel>=0?(ftDark?1:0):(lum(RGB[i])<0.48?1:0));
+  }
+  const a=base.u,p=paper.u;
+  for(let k=0;k<TOTAL;k++){const v=grid[k];if(v===EMPTY){a[k]=0;p[k]=PP}else{a[k]=L1[v];p[k]=L2[v]}}
+  base.x.putImageData(base.im,0,0);paper.x.putImageData(paper.im,0,0);
+  selVar=F&&lum(F)>0.6?0:1;
+  aU=chart?(sel>=0?0.3:1):(sel>=0?0.24:0.8);
+  requestDraw();
+}
+
+/* ---------- 符号贴图：每种颜色 3 张（黑、白、图纸上的本色） ---------- */
+const atlas=document.createElement('canvas'),actx=atlas.getContext('2d');let aSz=0,aCols=1;
+function ensureAtlas(want){
+  const cap=Math.max(8,Math.floor(Math.sqrt(8e6/(3*N)))-2),sz=Math.min(want,cap);
+  if(sz===aSz)return;aSz=sz;const pitch=sz+2;aCols=Math.ceil(Math.sqrt(3*N));
+  atlas.width=pitch*aCols;atlas.height=pitch*Math.ceil(3*N/aCols);
+  actx.font='80px system-ui,sans-serif';actx.textAlign='center';actx.textBaseline='middle';
+  for(let v=0;v<3;v++)for(let i=0;i<N;i++){if(!HS[i])continue;const k=v*N+i;
+    actx.setTransform(sz/100,0,0,sz/100,1+(k%aCols)*pitch,1+Math.floor(k/aCols)*pitch);actx.fillStyle=v===0?'#10151c':v===1?'#ffffff':LG[i].sc;
+    if(P2[i])actx.fill(P2[i]);else actx.fillText(LG[i].ch,50,54)}
+  actx.setTransform(1,0,0,1,0,0);
+}
+
+/* ---------- 视图 ---------- */
+function computeFit(){fitS=Math.max(0.05,Math.min((cw-RL-20)/W,(ch-RT-20)/H))}
+function fit(){view.s=fitS;view.ox=RL+(cw-RL-W*fitS)/2;view.oy=RT+(ch-RT-H*fitS)/2;atFit=true;requestDraw()}
+function clampView(){
+  const s=view.s,pw=W*s,ph=H*s,aw=cw-RL,ah=ch-RT,m=40;
+  view.ox=pw<=aw-2*m?RL+(aw-pw)/2:clamp(view.ox,cw-m-pw,RL+m);
+  view.oy=ph<=ah-2*m?RT+(ah-ph)/2:clamp(view.oy,ch-m-ph,RT+m);
+}
+function zoomAt(x,y,k){
+  const ns=clamp(view.s*k,fitS,Math.max(64,fitS));if(ns===view.s)return;
+  view.ox=x-(x-view.ox)*ns/view.s;view.oy=y-(y-view.oy)*ns/view.s;view.s=ns;
+  atFit=ns<=fitS*1.001;clampView();requestDraw();
+}
+function resize(){
+  const r=stage.getBoundingClientRect();if(r.width<2||r.height<2)return;
+  cw=Math.floor(r.width);ch=Math.floor(r.height);dpr=Math.min(window.devicePixelRatio||1,3);
+  cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr);
+  computeFit();if(atFit)fit();else{view.s=Math.max(view.s,fitS);clampView()}
+  requestDraw();
+}
+const requestDraw=()=>{if(!needs){needs=true;requestAnimationFrame(draw)}};
+const NUMF='"Barlow Semi Condensed","DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif';
+
+function draw(){
+  needs=false;if(!grid||!cw)return;
+  const s=view.s,px=s*dpr,X=view.ox*dpr,Y=view.oy*dpr,CW=cv.width,CH=cv.height,RLp=RL*dpr,RTp=RT*dpr;
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.clearRect(0,0,CW,CH);
+  const c0=Math.max(0,Math.floor((RLp-X)/px)),c1=Math.min(W,Math.ceil((CW-X)/px)),r0=Math.max(0,Math.floor((RTp-Y)/px)),r1=Math.min(H,Math.ceil((CH-Y)/px));
+  if(c1>c0&&r1>r0){
+    const dx=X+c0*px,dy=Y+r0*px,dw=(c1-c0)*px,dh=(r1-r0)*px,chart=state.mode==='chart',sel=state.sel;
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(base.c,c0,r0,c1-c0,r1-r0,dx,dy,dw,dh);
+    const t=chart?ramp(s,6.5,10):ramp(s,9,13);
+    if(chart&&t>0){ctx.globalAlpha=t;ctx.drawImage(paper.c,c0,r0,c1-c0,r1-r0,dx,dy,dw,dh);ctx.globalAlpha=1}
+    const lw=Math.max(1,Math.round(dpr*0.5));
+    const tg=ramp(s,5,9);
+    if(tg>0){ctx.beginPath();
+      for(let c=c0;c<=c1;c++){if(c%10===0)continue;const x=Math.round(X+c*px)+lw/2;ctx.moveTo(x,dy);ctx.lineTo(x,dy+dh)}
+      for(let r=r0;r<=r1;r++){if(r%10===0)continue;const y=Math.round(Y+r*px)+lw/2;ctx.moveTo(dx,y);ctx.lineTo(dx+dw,y)}
+      ctx.lineWidth=lw;ctx.strokeStyle=`rgba(118,128,142,${0.42*tg})`;ctx.stroke()}
+    if(t>0&&(chart||state.symbols)){
+      ensureAtlas(clamp(Math.round(px),6,160));
+      const A=aSz,pitch=A+2,sp=Math.ceil(px);
+      ctx.imageSmoothingEnabled=true;ctx.globalAlpha=t*aU;
+      for(let r=r0;r<r1;r++){const y=Math.round(Y+r*px),row=r*W;
+        for(let c=c0;c<c1;c++){const i=grid[row+c];if(i===sel||i===EMPTY||!HS[i])continue;const k=VU[i]*N+i;
+          ctx.drawImage(atlas,1+(k%aCols)*pitch,1+((k/aCols)|0)*pitch,A,A,Math.round(X+c*px),y,sp,sp)}}
+      if(sel>=0&&HS[sel]){ctx.globalAlpha=t;const k=selVar*N+sel,sx=1+(k%aCols)*pitch,sy=1+((k/aCols)|0)*pitch;
+        for(let r=r0;r<r1;r++){const y=Math.round(Y+r*px),row=r*W;
+          for(let c=c0;c<c1;c++){if(grid[row+c]===sel)ctx.drawImage(atlas,sx,sy,A,A,Math.round(X+c*px),y,sp,sp)}}}
+      ctx.globalAlpha=1;
+    }
+    const tm=ramp(s,2.4,5);
+    if(tm>0){const path=new Path2D();
+      for(let c=Math.ceil(c0/10)*10;c<=c1;c+=10){const x=Math.round(X+c*px)+lw/2;path.moveTo(x,dy);path.lineTo(x,dy+dh)}
+      for(let r=Math.ceil(r0/10)*10;r<=r1;r+=10){const y=Math.round(Y+r*px)+lw/2;path.moveTo(dx,y);path.lineTo(dx+dw,y)}
+      ctx.lineWidth=lw*3;ctx.strokeStyle=`rgba(255,255,255,${0.28*tm})`;ctx.stroke(path);
+      ctx.lineWidth=lw;ctx.strokeStyle=`rgba(16,24,38,${0.62*tm})`;ctx.stroke(path)}
+    if(state.pages&&PAT.pages.length>1){
+      ctx.save();ctx.beginPath();ctx.rect(RLp,RTp,CW-RLp,CH-RTp);ctx.clip();
+      ctx.beginPath();
+      for(const g of PAT.pages)ctx.rect(Math.round(X+g.c0*px),Math.round(Y+g.r0*px),g.nc*px,g.nr*px);
+      ctx.setLineDash([6*dpr,4*dpr]);ctx.lineWidth=3.5*dpr;ctx.strokeStyle='rgba(255,255,255,.75)';ctx.stroke();
+      ctx.lineWidth=1.5*dpr;ctx.strokeStyle=TK.brass;ctx.stroke();ctx.setLineDash([]);
+      ctx.font=`600 ${12*dpr}px ${NUMF}`;ctx.textAlign='left';ctx.textBaseline='middle';
+      for(const g of PAT.pages){if(g.nc*s<46)continue;const x=X+g.c0*px+4*dpr,y=Y+g.r0*px+4*dpr,txt='Page '+g.label,w=ctx.measureText(txt).width+10*dpr,h=18*dpr;
+        if(x>CW||y>CH||x+w<RLp||y+h<RTp)continue;
+        ctx.fillStyle=TK.brass;ctx.fillRect(x,y,w,h);ctx.fillStyle='#fff';ctx.fillText(txt,x+5*dpr,y+h/2+dpr*0.5)}
+      ctx.restore();
+    }
+    if(mark){const x=X+mark.c*px,y=Y+mark.r*px,z=Math.max(px,6*dpr),o=(z-px)/2;
+      ctx.lineWidth=4*dpr;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.strokeRect(x-o,y-o,z,z);
+      ctx.lineWidth=2*dpr;ctx.strokeStyle=TK.ink;ctx.strokeRect(x-o,y-o,z,z)}
+  }
+  /* 刻度尺：和图纸一样每 10 格标一次 */
+  ctx.fillStyle=TK.panel;ctx.fillRect(0,0,CW,RTp);ctx.fillRect(0,RTp,RLp,CH-RTp);
+  ctx.fillStyle=TK.line;ctx.fillRect(0,RTp-1,CW,1);ctx.fillRect(RLp-1,0,1,CH);
+  const stepN=[10,20,50,100,200,500].find(v=>v*s>=34)||1000,ticks=10*s>=5,tw=Math.max(1,Math.round(dpr*0.5));
+  ctx.font=`500 ${11.5*dpr}px ${NUMF}`;ctx.fillStyle=TK.ink2;ctx.textBaseline='middle';ctx.textAlign='center';
+  for(let n=10;n<=W;n+=10){const x=X+n*px;if(x<RLp+2||x>CW)continue;const big=n%stepN===0;
+    if(big||ticks)ctx.fillRect(Math.round(x),RTp-(big?6:3)*dpr,tw,(big?6:3)*dpr);
+    if(big&&x>RLp+10*dpr)ctx.fillText(n,x,RTp*0.40)}
+  ctx.textAlign='right';
+  for(let n=10;n<=H;n+=10){const y=Y+n*px;if(y<RTp+2||y>CH)continue;const big=n%stepN===0;
+    if(big||ticks)ctx.fillRect(RLp-(big?5:3)*dpr,Math.round(y),(big?5:3)*dpr,tw);
+    if(big&&y>RTp+7*dpr)ctx.fillText(n,RLp-7*dpr,y)}
+  ctx.fillStyle=TK.panel;ctx.fillRect(0,0,RLp-1,RTp-1);
+}
+
+/* ---------- 手势 ---------- */
+const pts=new Map();let g=null;
+const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+const cellAt=p=>{const c=Math.floor((p.x-view.ox)/view.s),r=Math.floor((p.y-view.oy)/view.s);return c>=0&&c<W&&r>=0&&r<H&&p.x>=RL&&p.y>=RT?{c,r}:null};
+const pageOf=m=>{const g=PAT.pages.find(g=>m.c>=g.c0&&m.c<g.c0+g.nc&&m.r>=g.r0&&m.r<g.r0+g.nr);return g&&PAT.pages.length>1?S+t('page',{l:g.label}):''};
+const cellText=m=>{const i=grid[m.r*W+m.c];return `${t('cell',{r:m.r+1,c:m.c+1})}${pageOf(m)}${S}${i===EMPTY?t('blank'):codeText(i)}`};
+const startPan=p=>({type:'pan',sx:p.x,sy:p.y,ox:view.ox,oy:view.oy,moved:false,t:performance.now()});
+function startPinch(){const[a,b]=[...pts.values()];g={type:'pinch',d:Math.hypot(a.x-b.x,a.y-b.y)||1,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,s:view.s,ox:view.ox,oy:view.oy}}
+cv.addEventListener('pointerdown',e=>{if(!grid)return;try{cv.setPointerCapture(e.pointerId)}catch(_){ }
+  pts.set(e.pointerId,pos(e));if(pts.size===1)g=startPan(pos(e));else if(pts.size===2)startPinch()});
+cv.addEventListener('pointermove',e=>{
+  if(!grid)return;const p=pos(e);
+  if(!pts.has(e.pointerId)){if(e.pointerType==='mouse'&&!mark){const m=cellAt(p);readout.hidden=!m;if(m)readout.textContent=cellText(m)}return}
+  pts.set(e.pointerId,p);if(!g)return;
+  if(g.type==='pan'){const dx=p.x-g.sx,dy=p.y-g.sy;
+    if(!g.moved&&Math.hypot(dx,dy)>6){g.moved=true;cv.classList.add('drag')}
+    if(g.moved){view.ox=g.ox+dx;view.oy=g.oy+dy;atFit=false;clampView();requestDraw()}}
+  else if(pts.size>=2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y)||1,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,ns=clamp(g.s*d/g.d,fitS,Math.max(64,fitS));
+    view.ox=mx-(g.mx-g.ox)*ns/g.s;view.oy=my-(g.my-g.oy)*ns/g.s;view.s=ns;atFit=ns<=fitS*1.001;clampView();requestDraw()}
+});
+function endPointer(e,cancel){
+  if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);pts.delete(e.pointerId);cv.classList.remove('drag');
+  if(g&&g.type==='pan'&&!g.moved&&!cancel&&performance.now()-g.t<600){const m=cellAt(p);
+    if(m){mark=m;readout.hidden=false;readout.textContent=cellText(m);const i=grid[m.r*W+m.c];if(i!==EMPTY)select(i,true);else requestDraw()}}
+  if(pts.size===1){g=startPan([...pts.values()][0]);g.moved=true}else if(pts.size===0)g=null;
+}
+cv.addEventListener('pointerup',e=>endPointer(e,false));
+cv.addEventListener('pointercancel',e=>endPointer(e,true));
+cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!mark)readout.hidden=true});
+cv.addEventListener('wheel',e=>{e.preventDefault();const p=pos(e);zoomAt(p.x,p.y,Math.exp(-e.deltaY*(e.ctrlKey?0.012:0.0016)))},{passive:false});
+const zc=k=>zoomAt(RL+(cw-RL)/2,RT+(ch-RT)/2,k);
+$('zin').addEventListener('click',()=>zc(1.6));$('zout').addEventListener('click',()=>zc(1/1.6));$('zfit').addEventListener('click',fit);
+document.addEventListener('keydown',e=>{
+  if(!home.hidden){if(e.key==='Escape'&&PAT&&!busy)showHome(false);return}
+  if(e.target.matches('input,select,textarea'))return;
+  if(e.key==='Escape'){if(!opts.hidden)toggleOpts(false);else if(state.sel>=0){mark=null;readout.hidden=true;select(-1)}}
+  else if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();step(1)}
+  else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();step(-1)}
+  else if(e.key==='+'||e.key==='=')zc(1.6);else if(e.key==='-')zc(1/1.6);else if(e.key==='0')fit();
+});
+
+/* ---------- 打开图纸：读 PDF、存到本机、列出已有图纸 ---------- */
+const toast=$('toast');let toastT=0;
+let toastFn=null,errFn=null;
+function showToast(fn,sticky){toastFn=fn;$('toastText').textContent=fn();toast.hidden=false;clearTimeout(toastT);if(!sticky)toastT=setTimeout(()=>{toast.hidden=true},9000)}
+$('toastX').addEventListener('click',()=>{toast.hidden=true});
+const dateText=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+function showHome(v){
+  home.hidden=!v;app.inert=v;state.view=v?'home':'viewer';
+  if(v){renderBack();renderList();home.scrollTop=0}
+  else{requestAnimationFrame(resize)}
+  save();
+}
+function renderBack(){const b=$('backBtn');b.hidden=!PAT;if(PAT)b.textContent=t('back',{name:PAT.name||t('untitled')})}
+async function renderList(){
+  let recs=[];try{recs=await DB.all()}catch(e){}
+  recs.sort((a,b)=>b.added-a.added);
+  $('mine').hidden=!recs.length;
+  $('plist').innerHTML=recs.map(r=>`<li><button type="button" class="it" data-open="${esc(r.id)}" aria-current="${!!PAT&&PAT.id===r.id}"><b>${esc(r.name||t('untitled'))}</b><span>${esc(t('listMeta',{w:r.w,h:r.h,n:r.n,sym:!!(r.pat&&r.pat.noLegend),date:dateText(r.added)}))}</span></button><button type="button" class="del" data-del="${esc(r.id)}">${esc(t('del'))}</button></li>`).join('');
+}
+$('plist').addEventListener('click',async e=>{
+  if(busy)return;
+  const o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
+  if(o){const id=o.dataset.open;
+    try{if(!PAT||PAT.id!==id){const r=await DB.get(id);if(!r)throw new Error('missing');usePattern(r.pat,id)}
+      state.last=id;$('perr').hidden=true;showHome(false)}
+    catch(err){showErr(()=>t('eReopen'),String(err))}}
+  else if(d){if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent=t('delSure');setTimeout(()=>{d.classList.remove('sure');d.textContent=t('del')},3000);return}
+    try{await DB.del(d.dataset.del)}catch(err){}
+    if(PAT&&PAT.id===d.dataset.del){PAT=null;grid=null;state.last='';$('backBtn').hidden=true;renderHead();save()}
+    renderList()}
+});
+$('backBtn').addEventListener('click',()=>{if(PAT&&!busy)showHome(false)});
+function showErr(fn,info){errFn=fn;$('prog').hidden=true;$('perr').hidden=false;$('perrMsg').textContent=fn();$('perrInfo').textContent=info||'';$('perr').scrollIntoView({block:'nearest'})}
+const waitLib=()=>new Promise((res,rej)=>{const t0=Date.now();(function poll(){const ok=window.pdfjsLib&&window.createXSParser;if(ok&&(!PDFJS.inline||window.pdfjsWorker||Date.now()-t0>6000))return res();if(Date.now()-t0>20000)return rej(new Error('LIB'));setTimeout(poll,150)})()});
+let busy=false,progFn=null;
+async function openFile(file){
+  if(busy||!file)return;busy=true;
+  if(home.hidden)showHome(true);
+  $('drop').setAttribute('aria-disabled','true');$('file').disabled=true;
+  let prog=()=>t('prep');const setProg=(w,fn)=>{prog=fn;$('progBar').style.width=w;$('progText').textContent=fn()};progFn=()=>prog();
+  $('perr').hidden=true;$('prog').hidden=false;setProg('2%',()=>t('prep'));
+  try{
+    if(!/\.pdf$/i.test(file.name)&&file.type!=='application/pdf')throw Object.assign(new Error('not a pdf'),{code:'NOT_PDF',ui:'eNotPdf'});
+    try{await waitLib()}catch(e){throw Object.assign(new Error('pdf.js not loaded'),{code:'LIB',ui:'eLib'})}
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS.worker;
+    const data=new Uint8Array(await file.arrayBuffer());
+    const pat=await window.createXSParser(window.pdfjsLib).parse(data,p=>{
+      if(p.stage==='read')setProg((4+92*p.page/p.pages)+'%',()=>t('reading',{p:p.page,n:p.pages}));
+      else setProg('98%',()=>t('building'))});
+    if(!pat.name)pat.name=file.name.replace(/\.pdf$/i,'').replace(/^[0-9a-f]{8}-/i,'').replace(/_+/g,' ').trim();
+    const id=pid(pat);let kept=true;
+    try{await DB.put({id,name:pat.name,w:pat.w,h:pat.h,n:pat.legend.length,added:Date.now(),pat})}catch(e){kept=false}
+    usePattern(pat,id);state.last=kept?id:'';
+    $('prog').hidden=true;showHome(false);
+    const c=pat.check,bad=c&&c.found&&c.ok!==c.total,ws=PAT.warnings,nl=PAT.noLegend,nm=PAT.name,dims={w:PAT.w,h:PAT.h,n:PAT.legend.length};
+    showToast(()=>[t('done',{name:nm||t('untitled'),w:dims.w,h:dims.h,n:dims.n,sym:nl}),nl?'':checkText(c),...ws.map(warnText),kept?'':t('notKept')].filter(Boolean).join(' '),bad||ws.length>0);
+  }catch(e){
+    const info=e&&e.code?JSON.stringify({code:e.code,info:e.info,file:file.name,ver:VER},null,1):String(e&&e.stack||e)+'\nver '+VER,k=e&&e.ui?e.ui:e&&e.code&&T.zh['E_'+e.code]?'E_'+e.code:'eUnexpected',pp=e&&e.info&&typeof e.info==='object'?e.info:{};
+    showErr(()=>t(k,pp),info);
+  }finally{busy=false;$('file').value='';$('file').disabled=false;$('drop').removeAttribute('aria-disabled')}
+}
+$('file').addEventListener('change',e=>openFile(e.target.files[0]));
+$('openBtn').addEventListener('click',()=>{$('perr').hidden=true;$('prog').hidden=true;showHome(true)});
+let dragN=0;
+addEventListener('dragenter',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){dragN++;if(home.hidden&&!busy)showHome(true);home.classList.add('over')}});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;home.classList.remove('over')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;home.classList.remove('over');const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)openFile(f)});
+
+function setLang(l,keep){
+  if(!LANGS.includes(l))return;L=l;if(!keep){state.lang=l;save()}
+  applyStatic();syncControls();renderHead();
+  if(PAT){buildPalette();renderPick();if(mark&&!readout.hidden)readout.textContent=cellText(mark)}else renderPick();
+  renderBack();if(!home.hidden)renderList();
+  if(toastFn&&!toast.hidden)$('toastText').textContent=toastFn();
+  if(errFn&&!$('perr').hidden)$('perrMsg').textContent=errFn();
+  if(progFn&&!$('prog').hidden)$('progText').textContent=progFn();
+  requestDraw();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b)setLang(b.dataset.lang)});
+
+/* 初始界面上的小示意：一小块图纸，轮流点亮其中一种符号 */
+(function(){
+  const S=['M6 6L14 14M14 6L6 14','M10 5.2a4.8 4.8 0 1 0 .01 0','M10 5.5L15 14.5H5Z','M6.5 6.5h7v7h-7Z'],demo=$('demo');let h='';
+  for(let r=0;r<5;r++)for(let c=0;c<14;c++){const k=((c+r*3+(r>2?1:0))%8)>>1;h+=`<g class="k${k}" transform="translate(${c*20+.5} ${r*20+.5})"><rect width="20" height="20"/><path d="${S[k]}"/></g>`}
+  demo.innerHTML=h;demo.dataset.k=2;
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{if(!home.hidden&&!document.hidden)demo.dataset.k=(+demo.dataset.k+1)%4},2200);
+})();
+
+/* ---------- 启动 ---------- */
+async function start(d){
+  try{Object.assign(state,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+  if(d&&d.mode)Object.assign(state,d);
+  const wantSel=state.sel,nav=(navigator.language||'en').toLowerCase();
+  setLang(LANGS.includes(state.lang)?state.lang:nav.startsWith('zh')?'zh':nav.startsWith('fr')?'fr':'en',true);
+  readTokens();syncControls();
+  new ResizeObserver(resize).observe(stage);
+  new MutationObserver(()=>{readTokens();rebuild()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{readTokens();rebuild()});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(requestDraw);
+  /* 打开网页总是先到初始界面；只有页面热更新时才回到刚才正在看的图纸 */
+  let rec=null;
+  if(d&&d.view==='viewer'&&d.last){try{rec=await DB.get(d.last)}catch(e){}}
+  if(rec&&rec.pat){try{usePattern(rec.pat,rec.id);showHome(false);if(wantSel>=0&&wantSel<N)select(wantSel,true);return}catch(e){}}
+  showHome(true);
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>state);
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data||{});
+})();
+</script>
+</body>
+</html>
